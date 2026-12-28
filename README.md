@@ -9,6 +9,12 @@ Usa sempre l'icona sulla Home: Safari e l'app installata hanno archivi separati.
 ## Importare lo storico
 Impostazioni → Importa da Hevy o MyFitnessPal. Accetta CSV e ZIP e mostra un'anteprima prima di salvare. Reimportare lo stesso file non crea doppioni. Hevy: allenamenti, tipi di serie, note e misure del peso (non superserie, RPE e distanze). MyFitnessPal: totali per pasto e peso, non i singoli alimenti.
 
+## Importare schede
+Allenamento → Importa accetta un file JSON `{"tipo":"ghisa-schede","schede":[…]}` (formato descritto in `app.js`, sopra `routinesSheet`). Le altre schede e la cronologia non cambiano. I file personali non vanno messi in questo repository.
+
+## Pubblicazione
+GitHub Pages pubblica il ramo `gh-pages`, che va tenuto uguale a `main`: `git push origin main main:gh-pages`.
+
 ## Sviluppo
 - `npm start` avvia l'app su http://localhost:8080
 - `npm test` esegue i test dei calcoli

@@ -114,7 +114,7 @@ const views = {
   },
   workout() {
     return `<h1>Allenamento</h1><div style="height:14px"></div>${S.active ? btn('Torna all’allenamento in corso', 'go', 'live', 'main') : btn('Allenamento libero', 'start', '', 'main', 'plus')}
-    <div class="row sp"><h2>Le tue schede</h2><button class="txt" data-a="newRoutine">Nuova scheda</button></div>
+    <div class="row sp"><h2>Le tue schede</h2><span><button class="txt" data-a="pickRoutines">Importa</button><button class="txt" data-a="newRoutine">Nuova</button></span><input type="file" id="routFile" accept=".json,application/json" hidden></div>
     ${S.routines.map(r => `<div class="card"><div class="row sp"><h3>${esc(r.name)}</h3><button class="txt" data-a="editRoutine" data-x="${esc(r.id)}">Modifica</button></div><p class="mute sm">${r.ex.map(x => `${x.sets.length} × ${esc(exOf(x.id).n)}`).join(', ')}</p>${S.active ? '' : `<button class="btn" style="background:var(--field)" data-a="start" data-x="${esc(r.id)}">Inizia</button>`}</div>`).join('') || `<div class="card"><p>Non hai ancora schede. Creane una tua, oppure parti da tre schede già pronte: spinta, tirata e gambe.</p>${btn('Usa le schede pronte', 'templates').replace('class="btn', 'style="background:var(--field)" class="btn')}</div>`}
     <div class="row sp"><h2>Cronologia</h2><button class="txt" data-a="pastWorkout">Aggiungi passato</button></div>${S.workouts.length ? `<div class="card">${[...S.workouts].reverse().slice(0, ui.hist || 20).map(w => `<button class="item" data-a="workoutInfo" data-x="${esc(w.id)}"><span style="flex:1"><b>${esc(w.name)}</b><span class="mute sm">${dateL(w.start, { weekday: 'short', day: 'numeric', month: 'short' })} · ${L.setCount(w)} serie · ${clock((w.end - w.start) / 1000)}</span></span><span class="num">${fmt(L.volume(w))} kg</span></button>`).join('')}</div>${S.workouts.length > (ui.hist || 20) ? btn('Mostra altri', 'moreHist') : ''}` : '<p class="mute">Qui troverai gli allenamenti completati.</p>'}`;
   },
@@ -170,7 +170,7 @@ const views = {
     <p class="mute sm" style="margin-top:24px">Prodotti confezionati da Open Food Facts (licenza ODbL). I valori degli alimenti generici sono medie indicative. L’app non sostituisce il parere di un medico o di un dietista.</p>`;
   }
 };
-const ACT = L.ACTIVITY, RESTS = { 0: 'Nessuno', 30: '30 secondi', 45: '45 secondi', 60: '1 minuto', 90: '1 minuto e 30', 120: '2 minuti', 150: '2 minuti e 30', 180: '3 minuti', 240: '4 minuti', 300: '5 minuti' };
+const ACT = L.ACTIVITY, RESTS = { 0: 'Nessuno', 30: '30 secondi', 45: '45 secondi', 60: '1 minuto', 75: '1 minuto e 15', 90: '1 minuto e 30', 105: '1 minuto e 45', 120: '2 minuti', 150: '2 minuti e 30', 180: '3 minuti', 240: '4 minuti', 300: '5 minuti' };
 const localDT = t => { const d = new Date(t); return `${L.dstr(d)}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const defaultMeal = () => { const h = new Date().getHours(); return h < 11 ? 0 : h >= 12 && h < 15 ? 1 : h >= 19 ? 2 : 3; };
 function nextRoutine() { if (!S.routines.length) return null; const last = S.workouts.findLast(w => S.routines.some(r => r.id === w.rid)), i = S.routines.findIndex(r => r.id === last?.rid); return S.routines[(i + 1) % S.routines.length]; }
@@ -179,12 +179,17 @@ function plateOut() {
   const t = L.num($('#plT').value), b = L.num($('#plB').value), o = t != null && b != null && t <= 700 ? L.plates(t, b) : null, col = { 25: '#c81e2c', 20: '#1f5fbf', 15: '#d99a00', 10: '#1d8a4e', 5: '#fff', 2.5: '#26282b', 1.25: '#8b8f96' };
   $('#plO').innerHTML = !o ? '<p>Il carico deve essere almeno pari al bilanciere.</p>' : `<p class="mute sm">Su ogni lato</p><div class="row" style="flex-wrap:wrap;gap:4px;min-height:96px">${o.out.map(p => `<span class="num" style="display:grid;place-items:center;width:44px;height:${46 + Math.sqrt(p) * 10}px;border-radius:7px;border:1px solid var(--line);font-size:18px;background:${col[p]};color:${p === 5 || p === 15 || p === 1.25 ? '#17181a' : '#fff'}">${fmt(p, 2)}</span>`).join('') || 'Solo il bilanciere'}</div>${o.rest ? `<p>Mancano ${fmt(o.rest, 2)} kg per lato, non componibili con i dischi standard.</p>` : ''}`;
 }
+// Carico suggerito: ultima volta con questa scheda, poi quello scritto nella scheda, poi l'ultima volta in assoluto
+function hintKg(x, j) {
+  const s = x.sets[j], find = ws => L.prevSet(L.lastSets(ws, x.id), x.sets, j)?.kg, rid = S.active?.rid;
+  return (rid ? find(S.workouts.filter(w => w.rid === rid)) : null) ?? s.pk ?? find(S.workouts);
+}
 const sortW = () => S.workouts.sort((a, b) => a.start - b.start);
 function exCard(x, i, live) {
   const e = exOf(x.id), prev = live ? L.lastSets(S.workouts, x.id) : [], sec = e.t === 'sec', kg = e.t === 'bw' ? '+ kg' : 'kg', cls = live ? '' : 'ed';
   return `<div class="card" data-ex="${i}"><div class="row sp"><h3>${esc(e.n)}</h3>${ib('gear', 'Opzioni di ' + e.n, 'exMenu', i)}</div>${x.note ? `<p class="mute sm" style="white-space:pre-line">${esc(x.note)}</p>` : ''}
   <div class="set hd ${cls}"><span>Serie</span>${live ? '<span>Ultima volta</span>' : ''}<span>${sec ? '' : kg}</span><span>${sec ? 'Secondi' : 'Rip.'}</span><span></span></div>
-  ${x.sets.map((s, j) => { const p = L.prevSet(prev, x.sets, j), nn = s.k ? KINDS[s.k][0] : j + 1 - x.sets.slice(0, j).filter(q => q.k === 'w').length; return `<div class="set ${cls} ${s.done ? 'ok' : ''}" data-set="${j}"><button class="n" aria-label="Serie ${j + 1}, ${KINDS[s.k || ''][1]}: cambia tipo o elimina" data-a="setMenu" data-x="${i},${j}">${nn}</button>${live ? `<span class="prev">${p ? setTxt(e.t, p) : '–'}</span>` : ''}${sec ? '<span></span>' : `<input inputmode="decimal" data-f="kg" aria-label="Carico, serie ${j + 1}" value="${inp(s.kg)}" placeholder="${inp(p?.kg ?? s.pk) || '0'}">`}<input inputmode="numeric" data-f="reps" aria-label="${sec ? 'Secondi' : 'Ripetizioni'}, serie ${j + 1}" value="${inp(s.reps)}" placeholder="${inp(s.pr ?? p?.reps) || '0'}">${live ? `<button class="chk" aria-label="Serie ${j + 1} completata" aria-pressed="${!!s.done}" data-a="check" data-x="${i},${j}">${ic('check')}</button>` : ib('x', `Elimina la serie ${j + 1}`, 'delSet', `${i},${j}`)}</div>`; }).join('')}
+  ${x.sets.map((s, j) => { const p = L.prevSet(prev, x.sets, j), nn = s.k ? KINDS[s.k][0] : j + 1 - x.sets.slice(0, j).filter(q => q.k === 'w').length; return `<div class="set ${cls} ${s.done ? 'ok' : ''}" data-set="${j}"><button class="n" aria-label="Serie ${j + 1}, ${KINDS[s.k || ''][1]}: cambia tipo o elimina" data-a="setMenu" data-x="${i},${j}">${nn}</button>${live ? `<span class="prev">${p ? setTxt(e.t, p) : '–'}</span>` : ''}${sec ? '<span></span>' : `<input inputmode="decimal" data-f="kg" aria-label="Carico, serie ${j + 1}" value="${inp(s.kg)}" placeholder="${inp(live ? hintKg(x, j) : null) || '0'}">`}<input inputmode="numeric" data-f="reps" aria-label="${sec ? 'Secondi' : 'Ripetizioni'}, serie ${j + 1}" value="${inp(s.reps)}" placeholder="${inp(s.pr ?? p?.reps) || '0'}">${live ? `<button class="chk" aria-label="Serie ${j + 1} completata" aria-pressed="${!!s.done}" data-a="check" data-x="${i},${j}">${ic('check')}</button>` : ib('x', `Elimina la serie ${j + 1}`, 'delSet', `${i},${j}`)}</div>`; }).join('')}
   <div class="row sp"><button class="txt" style="padding:0" data-a="addSet" data-x="${i}">Aggiungi serie</button><span class="mute sm">Recupero: ${RESTS[x.rest] || x.rest + ' s'}</span></div></div>`;
 }
 const KINDS = { '': ['', 'Normale'], w: ['R', 'Riscaldamento'], d: ['D', 'Drop set'], f: ['C', 'A cedimento'] };
@@ -313,12 +318,12 @@ const A = {
     const [i, j] = pair(x), e = S.active.ex[i], s = e.sets[j], p = L.prevSet(L.lastSets(S.workouts, e.id), e.sets, j), t = typeOf(e.id);
     if (s.done) s.done = false;
     else {
-      const reps = s.reps ?? s.pr ?? p?.reps, kg = s.kg ?? p?.kg ?? s.pk;
+      const reps = s.reps ?? s.pr ?? p?.reps, kg = s.kg ?? hintKg(e, j);
       if (!reps) return toast(t === 'sec' ? 'Inserisci i secondi' : 'Inserisci le ripetizioni');
       if (t === 'kg' && kg == null) return toast('Inserisci il carico');
       s.reps = reps; if (t !== 'sec' && kg != null) s.kg = kg; s.done = true;
       try { audio ??= new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch { /* senza suono */ }
-      if (e.rest) { S.active.restTot = e.rest; S.active.restEnd = Date.now() + e.rest * 1000; }
+      const rest = s.k === 'w' ? Math.min(e.rest, 90) : e.rest; if (rest) { S.active.restTot = rest; S.active.restEnd = Date.now() + rest * 1000; }
     }
     saveLive(); render();
   },
@@ -381,9 +386,28 @@ const A = {
   },
   import() { $('#file').click(); },
   importApp() { ui.imp = null; sheet('Importa da altre app', `<h3>Hevy</h3><p>Profilo → Impostazioni → Export & Import Data → Export Data → Export Workouts. Ottieni un file CSV.</p><h3>MyFitnessPal</h3><p>Dal sito myfitnesspal.com, nella sezione Report, scegli l’esportazione dei dati. Arriva via email, di solito come ZIP, e può richiedere l’abbonamento Premium.</p><p class="mute sm">Puoi scegliere più file insieme, CSV o ZIP. Vedrai un’anteprima prima di salvare. I file vengono letti sul telefono e non vengono inviati a nessuno.</p>${btn('Scegli i file', 'pickImport', '', 'main')}<input type="file" id="impFile" accept=".csv,.tsv,.zip,text/csv,application/zip" multiple hidden>`); },
+  pickRoutines() { $('#routFile').click(); }, doRoutines,
   pickImport() { $('#impFile').click(); }, doImport,
   undoImport() { S = ui.undo; ui.undo = null; save(); close(); render(); toast('Importazione annullata'); }
 };
+// File di schede: { tipo: 'ghisa-schede', schede: [{ id, name, ex: [{ n: [nomi], g, a, t, rest, note, sets: [{ kg, reps, k }] }] }] }
+function routinesSheet(d) {
+  const ok = Array.isArray(d.schede) && d.schede.length && d.schede.every(q => typeof q.id === 'string' && typeof q.name === 'string' && Array.isArray(q.ex) && q.ex.every(x => Array.isArray(x.n) && x.n.length && x.n.every(n => typeof n === 'string') && Array.isArray(x.sets) && x.sets.length));
+  if (!ok) return toast('Questo file di schede non è valido'); ui.rout = d.schede;
+  sheet('Importa schede', `${d.schede.map(q => `<div class="item"><span style="flex:1"><b>${esc(q.name)}</b><span class="mute sm">${q.ex.length} esercizi${S.routines.some(y => y.id === q.id) ? ', aggiorna quella già importata' : ''}</span></span></div>`).join('')}<p class="mute sm" style="margin-top:10px">Le altre schede e la cronologia non cambiano.</p>${btn('Importa', 'doRoutines', '', 'main')}`);
+}
+function doRoutines() {
+  const one = (v, l, d) => l.includes(v) ? v : d, pos = v => typeof v === 'number' && v >= 0 && v < 5000 ? v : undefined;
+  for (const q of ui.rout) {
+    const ex = q.ex.map(x => {
+      const mine = [...S.exercises.filter(e => !e.del), ...EXERCISES]; let id = null; for (const n of x.n) id ??= I.matchExercise(n, mine);
+      if (!id) { const e = { id: 'u' + uid(), n: x.n[0].slice(0, 60), en: x.n.slice(1), g: one(x.g, GROUPS, GROUPS.at(-1)), a: String(x.a || 'Altro').slice(0, 30), t: one(x.t, ['kg', 'bw', 'sec'], 'kg') }; S.exercises.push(e); id = e.id; }
+      return { id, rest: pos(x.rest) ?? S.rest, ...(x.note && { note: String(x.note).slice(0, 500) }), sets: x.sets.map(s => ({ kg: pos(s.kg), reps: pos(s.reps), ...(['w', 'd', 'f'].includes(s.k) && { k: s.k }) })) };
+    });
+    const n = { id: q.id, name: q.name.slice(0, 60), ex }, i = S.routines.findIndex(y => y.id === q.id); i < 0 ? S.routines.push(n) : S.routines[i] = n;
+  }
+  save(); close(); ui.screen = null; ui.tab = 'workout'; render(); toast('Schede importate');
+}
 async function readImport(files) {
   const imp = { workouts: [], days: {}, weights: [], unit: 'kg', askUnit: false, map: {}, bad: 0, empty: 0, unknown: [] };
   for (const f of files) {
@@ -453,9 +477,11 @@ document.addEventListener('change', async e => {
   if (t.dataset.map) { ui.imp.map[t.dataset.map] = t.value; }
   if (t.id === 'unit') { ui.imp.unit = t.value; importSheet(); }
   if (t.id === 'photo' && t.files[0]) { let c; try { c = await decode(t.files[0]); } catch { /* sotto */ } c ? lookup(c) : toast('Codice non leggibile: prova con una foto più vicina'); }
-  if (t.id === 'file' && t.files[0]) {
+  if ((t.id === 'file' || t.id === 'routFile') && t.files[0]) {
     try {
-      const d = JSON.parse(await t.files[0].text()), arr = ['weights', 'routines', 'workouts', 'foods', 'exercises'];
+      const d = JSON.parse(await t.files[0].text()); if (d.tipo === 'ghisa-schede') { t.value = ''; return routinesSheet(d); }
+      const x0 = t.id === 'routFile'; if (x0) { t.value = ''; return toast('Questo non è un file di schede'); }
+      const arr = ['weights', 'routines', 'workouts', 'foods', 'exercises'];
       if (d.v !== 1 || !arr.every(k => Array.isArray(d[k])) || typeof d.log !== 'object' || ![...d.routines, ...d.workouts].every(w => Array.isArray(w.ex) && w.ex.every(x => Array.isArray(x.sets)))) throw 0;
       ask('Sostituire i dati?', `La copia contiene ${d.workouts.length} allenamenti e ${Object.keys(d.log).length} giorni di dieta. I dati attuali verranno sostituiti.`, 'Sostituisci', () => { S = { ...blank(), ...d }; save(); ui.screen = null; render(); toast('Dati importati'); });
     } catch { toast('Questo file non è una copia di Ghisa'); } t.value = '';

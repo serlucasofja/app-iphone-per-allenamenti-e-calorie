@@ -5,3 +5,4 @@ node_modules/
 # Dati personali: esportazioni e copie
 *.csv
 ghisa-*.json
+schede-*.json
