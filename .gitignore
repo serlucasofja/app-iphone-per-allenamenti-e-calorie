@@ -6,3 +6,4 @@ node_modules/
 *.csv
 ghisa-*.json
 schede-*.json
+schede-*.txt

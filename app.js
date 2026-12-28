@@ -114,7 +114,7 @@ const views = {
   },
   workout() {
     return `<h1>Allenamento</h1><div style="height:14px"></div>${S.active ? btn('Torna all’allenamento in corso', 'go', 'live', 'main') : btn('Allenamento libero', 'start', '', 'main', 'plus')}
-    <div class="row sp"><h2>Le tue schede</h2><span><button class="txt" data-a="pickRoutines">Importa</button><button class="txt" data-a="newRoutine">Nuova</button></span><input type="file" id="routFile" accept=".json,application/json" hidden></div>
+    <div class="row sp"><h2>Le tue schede</h2><span><button class="txt" data-a="pickRoutines">Importa</button><button class="txt" data-a="newRoutine">Nuova</button></span><input type="file" id="routFile" hidden></div>
     ${S.routines.map(r => `<div class="card"><div class="row sp"><h3>${esc(r.name)}</h3><button class="txt" data-a="editRoutine" data-x="${esc(r.id)}">Modifica</button></div><p class="mute sm">${r.ex.map(x => `${x.sets.length} × ${esc(exOf(x.id).n)}`).join(', ')}</p>${S.active ? '' : `<button class="btn" style="background:var(--field)" data-a="start" data-x="${esc(r.id)}">Inizia</button>`}</div>`).join('') || `<div class="card"><p>Non hai ancora schede. Creane una tua, oppure parti da tre schede già pronte: spinta, tirata e gambe.</p>${btn('Usa le schede pronte', 'templates').replace('class="btn', 'style="background:var(--field)" class="btn')}</div>`}
     <div class="row sp"><h2>Cronologia</h2><button class="txt" data-a="pastWorkout">Aggiungi passato</button></div>${S.workouts.length ? `<div class="card">${[...S.workouts].reverse().slice(0, ui.hist || 20).map(w => `<button class="item" data-a="workoutInfo" data-x="${esc(w.id)}"><span style="flex:1"><b>${esc(w.name)}</b><span class="mute sm">${dateL(w.start, { weekday: 'short', day: 'numeric', month: 'short' })} · ${L.setCount(w)} serie · ${clock((w.end - w.start) / 1000)}</span></span><span class="num">${fmt(L.volume(w))} kg</span></button>`).join('')}</div>${S.workouts.length > (ui.hist || 20) ? btn('Mostra altri', 'moreHist') : ''}` : '<p class="mute">Qui troverai gli allenamenti completati.</p>'}`;
   },
@@ -166,8 +166,8 @@ const views = {
     ${t && !t.manual ? `<div class="card" style="margin-top:14px"><h3>${fmt(t.k)} kcal al giorno</h3><p class="mute sm" style="margin:4px 0 0">Consumo stimato ${fmt(t.tdee)} kcal, metabolismo basale ${fmt(t.bmr)} kcal. ${t.note} È una stima: correggila in base a come cambia il peso in 2–3 settimane.</p></div>` : ''}
     <h2>Recupero predefinito</h2><select id="restDef" aria-label="Recupero predefinito">${opt(RESTS, S.rest)}</select>
     <h2>Importa da altre app</h2><p class="mute">Porta qui lo storico degli allenamenti di Hevy, i pasti e il peso di MyFitnessPal.</p>${btn('Importa da Hevy o MyFitnessPal', 'importApp')}
-    <h2>I tuoi dati</h2><p class="mute">Restano solo su questo telefono. Esporta una copia ogni tanto: se elimini l’app dalla schermata Home, li perdi.</p><div class="two">${btn('Esporta copia', 'export')}${btn('Importa copia', 'import')}</div><input type="file" id="file" accept=".json,application/json" hidden>
-    <p class="mute sm" style="margin-top:24px">Prodotti confezionati da Open Food Facts (licenza ODbL). I valori degli alimenti generici sono medie indicative. L’app non sostituisce il parere di un medico o di un dietista.</p>`;
+    <h2>I tuoi dati</h2><p class="mute">Restano solo su questo telefono. Esporta una copia ogni tanto: se elimini l’app dalla schermata Home, li perdi.</p><div class="two">${btn('Esporta copia', 'export')}${btn('Importa copia', 'import')}</div><input type="file" id="file" hidden>
+    <p class="mute sm" style="margin-top:24px">Prodotti confezionati da Open Food Facts (licenza ODbL). I valori degli alimenti generici sono medie indicative. L’app non sostituisce il parere di un medico o di un dietista.</p><p class="mute sm">Versione 4</p>`;
   }
 };
 const ACT = L.ACTIVITY, RESTS = { 0: 'Nessuno', 30: '30 secondi', 45: '45 secondi', 60: '1 minuto', 75: '1 minuto e 15', 90: '1 minuto e 30', 105: '1 minuto e 45', 120: '2 minuti', 150: '2 minuti e 30', 180: '3 minuti', 240: '4 minuti', 300: '5 minuti' };
@@ -385,8 +385,9 @@ const A = {
     const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   },
   import() { $('#file').click(); },
-  importApp() { ui.imp = null; sheet('Importa da altre app', `<h3>Hevy</h3><p>Profilo → Impostazioni → Export & Import Data → Export Data → Export Workouts. Ottieni un file CSV.</p><h3>MyFitnessPal</h3><p>Dal sito myfitnesspal.com, nella sezione Report, scegli l’esportazione dei dati. Arriva via email, di solito come ZIP, e può richiedere l’abbonamento Premium.</p><p class="mute sm">Puoi scegliere più file insieme, CSV o ZIP. Vedrai un’anteprima prima di salvare. I file vengono letti sul telefono e non vengono inviati a nessuno.</p>${btn('Scegli i file', 'pickImport', '', 'main')}<input type="file" id="impFile" accept=".csv,.tsv,.zip,text/csv,application/zip" multiple hidden>`); },
-  pickRoutines() { $('#routFile').click(); }, doRoutines,
+  importApp() { ui.imp = null; sheet('Importa da altre app', `<h3>Hevy</h3><p>Profilo → Impostazioni → Export & Import Data → Export Data → Export Workouts. Ottieni un file CSV.</p><h3>MyFitnessPal</h3><p>Dal sito myfitnesspal.com, nella sezione Report, scegli l’esportazione dei dati. Arriva via email, di solito come ZIP, e può richiedere l’abbonamento Premium.</p><p class="mute sm">Puoi scegliere più file insieme, CSV o ZIP. Vedrai un’anteprima prima di salvare. I file vengono letti sul telefono e non vengono inviati a nessuno.</p>${btn('Scegli i file', 'pickImport', '', 'main')}<input type="file" id="impFile" multiple hidden>`); },
+  pickRoutines() { sheet('Importa schede', `<p>Scegli il file delle schede, oppure incolla qui sotto il suo testo.</p>${btn('Scegli il file', 'pickRoutFile', '', 'main')}<form id="routForm" style="margin-top:16px"><label>Testo delle schede<textarea id="routText" rows="4" placeholder="Tieni premuto e scegli Incolla"></textarea></label><button class="btn">Importa il testo</button></form>`); },
+  pickRoutFile() { $('#routFile').click(); }, doRoutines,
   pickImport() { $('#impFile').click(); }, doImport,
   undoImport() { S = ui.undo; ui.undo = null; save(); close(); render(); toast('Importazione annullata'); }
 };
@@ -488,6 +489,7 @@ document.addEventListener('change', async e => {
   }
 });
 const forms = {
+  routForm() { let d; try { d = JSON.parse($('#routText').value.trim()); } catch { return toast('Il testo è vuoto o incompleto: copialo tutto'); } d?.tipo === 'ghisa-schede' ? routinesSheet(d) : toast('Questo non è un testo di schede'); },
   profile() {
     const born = L.num($('#born').value), height = L.num($('#height').value), kg = L.num($('#kg').value), y = new Date().getFullYear(), man = $('#mode').value;
     let manual = null; if (man) { manual = Object.fromEntries(['k', 'p', 'c', 'f'].map(k => [k, L.num($('#m' + k).value)])); if (Object.values(manual).some(v => v == null) || !manual.k) return toast('Completa calorie e macro'); }
@@ -513,4 +515,10 @@ let rw = innerWidth; addEventListener('resize', () => { if (innerWidth !== rw) {
 try { await load(); } catch { db = null; toast('Archivio non disponibile: i dati non verranno salvati'); }
 render(); wake();
 navigator.storage?.persist?.().catch(() => {});
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  // Nuova versione installata: ricarica subito, a meno che si stia facendo qualcosa
+  const had = !!navigator.serviceWorker.controller; let pend = false; const go = () => { if (pend && !dlg.open && !ui.screen && !S.active) { pend = false; location.reload(); } };
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) { pend = true; go(); } });
+  dlg.addEventListener('close', () => setTimeout(go, 300)); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') navigator.serviceWorker.getRegistration().then(g => g?.update()).catch(() => {}); });
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
