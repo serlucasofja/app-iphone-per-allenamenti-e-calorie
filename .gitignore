@@ -1,0 +1,7 @@
+node_modules/
+.env*
+.DS_Store
+*.zip
+# Dati personali: esportazioni e copie
+*.csv
+ghisa-*.json
