@@ -1,0 +1,11 @@
+{
+  "name": "ghisa-widget",
+  "private": true,
+  "type": "module",
+  "scripts": { "deploy": "wrangler deploy" },
+  "devDependencies": { "wrangler": "^4.0.0" },
+  "cloudflare": { "bindings": {
+    "DATI": { "description": "Contiene solo l'ultimo riepilogo inviato da Ghisa." },
+    "ORIGIN": { "description": "Indirizzo da cui si apre Ghisa. Lascialo com'è." }
+  } }
+}

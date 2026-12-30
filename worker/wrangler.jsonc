@@ -1,0 +1,9 @@
+{
+  "name": "ghisa-widget",
+  "main": "index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "vars": { "ORIGIN": "https://serlucasofja.github.io" },
+  // L'id viene sostituito da Cloudflare quando crea lo spazio nel tuo account
+  "kv_namespaces": [{ "binding": "DATI", "id": "0f2ac74b498b48028cb68387c421e279" }]
+}

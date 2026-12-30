@@ -1,6 +1,7 @@
 import { EXERCISES, EQUIPMENT, GROUPS, TEMPLATES, FOODS } from './data.js';
 import * as I from './import.js';
 import * as L from './lib.js';
+import * as Y from './sync.js';
 
 // ---------- Stato ----------
 // Storico in IndexedDB; l'allenamento in corso anche in localStorage, che è immediato e resiste a una chiusura improvvisa
@@ -19,9 +20,25 @@ function save() {
   if (S.active) saveLive();
   const fail = () => toast('Salvataggio non riuscito: controlla lo spazio libero');
   try { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put({ ...S, active: null }, 'state'); t.oncomplete = () => { if (!S.active) saveLive(); }; t.onabort = fail; } catch { fail(); }
+  syncSoon();
 }
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const ui = { wtab: 'schede', week: L.monday(L.dstr()), vm: 'vol', tab: 'oggi', screen: null, day: L.dstr(), q: '', group: '', exSel: null };
+
+// ---------- Widget ----------
+// Indirizzo e chiave stanno a parte in localStorage, così non finiscono nelle copie esportate. Spento finché non lo colleghi.
+const SYNC = 'ghisa-sync'; let sy = null, syT, syBusy = false;
+try { sy = JSON.parse(localStorage.getItem(SYNC)); } catch { /* spento */ }
+const keepSync = () => { try { sy ? localStorage.setItem(SYNC, JSON.stringify(sy)) : localStorage.removeItem(SYNC); } catch { /* memoria piena */ } };
+const syncBody = () => JSON.stringify(Y.summary(S, { day: L.dstr(), target: target(), next: nextRoutine(), exOf }));
+const syncCall = (c, method, body) => fetch(c.url + '/w', { method, body, keepalive: true, credentials: 'omit', signal: AbortSignal.timeout(12000), headers: { authorization: 'Bearer ' + c.key, ...(body && { 'content-type': 'application/json' }) } });
+const syncSoon = () => { if (sy) { clearTimeout(syT); syT = setTimeout(syncNow, 1500); } };
+async function syncNow() {
+  clearTimeout(syT); if (!sy || !db || syBusy) return; const c = sy, body = syncBody(); if (body === c.sent) return;
+  syBusy = true;
+  try { const q = await syncCall(c, 'PUT', body); c.err = q.ok ? '' : q.status === 403 ? 'Questo spazio è già collegato a un’altra copia di Ghisa.' : 'Lo spazio online non ha accettato il riepilogo.'; if (q.ok) { c.sent = body; c.at = Date.now(); } } catch { c.err = 'Ultimo invio non riuscito. Ghisa riprova alla prossima apertura.'; }
+  syBusy = false; if (sy !== c) return; keepSync(); if (ui.screen === 'settings' && !dlg.open && !$('#profile')) render(); if (!c.err && syncBody() !== c.sent) syncSoon();
+}
 
 // ---------- Utilità ----------
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -186,8 +203,9 @@ const views = {
     <h2>Colore dell’app</h2><div class="cols">${Object.entries(COLORS).map(([k, [n, c]]) => `<button data-a="accent" data-x="${k}" aria-pressed="${S.accent === k}"><span style="background:${c}">${S.accent === k ? ic('check') : ''}</span>${n}</button>`).join('')}</div>
     <h2>Recupero predefinito</h2><select id="restDef" aria-label="Recupero predefinito">${opt(RESTS, S.rest)}</select>
     <h2>Importa da altre app</h2><p class="mute">Porta qui lo storico degli allenamenti di Hevy, i pasti e il peso di MyFitnessPal.</p>${btn('Importa da Hevy o MyFitnessPal', 'importApp')}
-    <h2>I tuoi dati</h2><p class="mute">Restano solo su questo telefono. Esporta una copia ogni tanto: se elimini l’app dalla schermata Home, li perdi.</p><div class="two">${btn('Esporta copia', 'export')}${btn('Importa copia', 'import')}</div><input type="file" id="file" hidden>
-    <p class="mute sm" style="margin-top:24px">Prodotti confezionati da Open Food Facts (licenza ODbL). I valori degli alimenti generici sono medie indicative. L’app non sostituisce il parere di un medico o di un dietista.</p><p class="mute sm">Versione 5</p>`;
+    <h2>Widget</h2>${sy ? `<div class="card"><b>Collegato</b><p class="mute sm" style="margin:4px 0 12px">${sy.err ? esc(sy.err) : sy.at ? 'Ultimo invio: ' + dateL(sy.at, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : 'Primo invio in corso…'}</p><p class="sm">Chi ha l’indirizzo del widget può leggere il riepilogo, non modificarlo. Non condividerlo.</p><div class="two">${btn('Copia indirizzo', 'syncCopy', '', 'main')}${btn('Scollega', 'syncOff')}</div></div>` : `<p class="mute">Mostra calorie, macro e allenamenti nella schermata Home. Ghisa invia un riepilogo al tuo spazio online su Cloudflare: calorie e macro di oggi con gli obiettivi, giorni allenati questa settimana, ultimo allenamento e prossima scheda. Non invia peso, alimenti o storico.</p><form id="syncForm" class="card"><label>Indirizzo del tuo spazio<input id="syncUrl" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://ghisa-widget….workers.dev"></label><button class="btn">Collega il widget</button></form>`}
+    <h2>I tuoi dati</h2><p class="mute">${sy ? 'Restano su questo telefono, tranne il riepilogo per il widget.' : 'Restano solo su questo telefono.'} Esporta una copia ogni tanto: se elimini l’app dalla schermata Home, li perdi.</p><div class="two">${btn('Esporta copia', 'export')}${btn('Importa copia', 'import')}</div><input type="file" id="file" hidden>
+    <p class="mute sm" style="margin-top:24px">Prodotti confezionati da Open Food Facts (licenza ODbL). I valori degli alimenti generici sono medie indicative. L’app non sostituisce il parere di un medico o di un dietista.</p><p class="mute sm">Versione 6</p>`;
   },
   goals() {
     const c = L.targets({ ...S.profile, manual: null }, weight()), g = ui.g, pc = g.mode === 'pc';
@@ -341,6 +359,8 @@ const A = {
   openWeek() { ui.tab = 'workout'; ui.wtab = 'settimana'; ui.week = L.monday(L.dstr()); ui.screen = null; render(); scrollTo(0, 0); },
   wtab(x) { ui.wtab = x; if (x === 'settimana') ui.week = L.monday(L.dstr()); render(); }, week(x) { ui.week = L.addDays(ui.week, x * 7); render(); }, vm(x) { ui.vm = x; render(); },
   dayInfo(x) { const l = S.workouts.filter(w => L.dstr(new Date(w.start)) === x); l.length === 1 ? A.workoutInfo(l[0].id) : sheet(dateL(x), l.map(w => `<button class="item" data-a="workoutInfo" data-x="${esc(w.id)}"><span style="flex:1"><b>${esc(w.name)}</b><span class="mute sm">${hm((w.end - w.start) / 1000)}</span></span><span class="num">${fmt(L.volume(w))} kg</span></button>`).join('')); },
+  async syncCopy() { const u = `${sy.url}/r/${await Y.readId(sy.key)}`; try { await navigator.clipboard.writeText(u); toast('Indirizzo copiato'); } catch { sheet('Indirizzo del widget', `<p style="word-break:break-all;user-select:all;-webkit-user-select:all">${esc(u)}</p>`); } },
+  syncOff() { ask('Scollegare il widget?', 'Il riepilogo online verrà cancellato e il widget smetterà di aggiornarsi. I dati di Ghisa restano sul telefono.', 'Scollega', async () => { try { const q = await syncCall(sy, 'DELETE'); if (!q.ok && q.status !== 403) throw 0; } catch { close(); return toast('Non riesco a cancellare il riepilogo: riprova con internet'); } sy = null; clearTimeout(syT); keepSync(); close(); render(); toast('Widget scollegato'); }); },
   accent(x) { S.accent = x; save(); render(); }, editP() { ui.editP = true; render(); },
   openGoals() { const t = target() || {}; ui.g = { auto: !!target() && !t.manual, mode: 'g', k: t.k, p: t.p, c: t.c, f: t.f }; ui.screen = 'goals'; render(); },
   gAuto(x) { ui.g.auto = x === 'auto'; render(); }, useSum(x) { ui.g.k = +x; $('#gk').value = x; goalSum(); },
@@ -555,6 +575,7 @@ const forms = {
     S.profile = { sex, born, height, activity: +$('#activity').value, goal: $('#goal').value, manual: S.profile?.manual || null }; if (kg !== weight()) setWeight(L.dstr(), kg);
     save(); ui.editP = false; ui.screen = null; ui.tab = 'oggi'; render(); toast('Profilo salvato');
   },
+  syncForm() { const url = Y.cleanUrl($('#syncUrl').value); if (!url) return toast('Controlla l’indirizzo: finisce con workers.dev'); sy = { url, key: Y.newKey() }; keepSync(); render(); syncNow(); },
   weighForm() { const kg = L.num($('#wkg').value), d = $('#wd').value; if (!okKg(kg)) return toast('Inserisci un peso valido'); if (!d || d > L.dstr()) return toast('Scegli un giorno valido'); setWeight(d, kg); save(); close(); render(); },
   foodForm() { const v = Object.fromEntries(['k', 'p', 'c', 'f', 's'].map(k => [k, L.num($('#f' + k).value)])), n = $('#fn').value.trim(); if (!n) return toast('Dai un nome all’alimento'); if (v.k == null || v.k > 950) return toast('Controlla le calorie per 100 g'); if ((v.p || 0) + (v.c || 0) + (v.f || 0) > 101) return toast('I macro superano i 100 g'); const f = { id: uid(), n, k: v.k, p: v.p || 0, c: v.c || 0, f: v.f || 0, s: v.s || 100, ...(ui.code && { code: ui.code }) }; if (ui.edFood) { f.id = ui.edFood.id; S.foods[S.foods.indexOf(ui.edFood)] = f; } else S.foods.push(f); save(); amount(f); },
   quickForm() { const v = Object.fromEntries(['k', 'p', 'c', 'f'].map(k => [k, L.num($('#q' + k).value)])); if (!v.k || v.k > 10000) return toast('Inserisci le calorie'); const e = { n: $('#qn').value.trim() || 'Calorie inserite', g: 100, q: 1, k: v.k, p: v.p || 0, c: v.c || 0, f: v.f || 0 }; ui.entry ? Object.assign(ui.entry, e) : logOf(ui.day).push({ id: uid(), meal: ui.meal, ...e }); save(); close(); render(); },
@@ -570,7 +591,9 @@ document.addEventListener('submit', e => { e.preventDefault(); forms[e.target.id
 let rw = innerWidth; addEventListener('resize', () => { if (innerWidth !== rw) { rw = innerWidth; if (!ui.screen) render(); } });
 
 try { await load(); } catch { db = null; toast('Archivio non disponibile: i dati non verranno salvati'); }
-render(); wake();
+render(); wake(); syncSoon();
+addEventListener('online', syncSoon);
+document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' ? syncSoon() : syncNow());
 navigator.storage?.persist?.().catch(() => {});
 if ('serviceWorker' in navigator) {
   // Nuova versione installata: ricarica subito, a meno che si stia facendo qualcosa
